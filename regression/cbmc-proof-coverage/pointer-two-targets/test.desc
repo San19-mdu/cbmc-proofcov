@@ -1,0 +1,13 @@
+CORE
+main.c
+--no-standard-checks --proof-coverage --proof-coverage-annotate
+^Test pass: the assertions hold$
+^008 \+     p = &a;$
+^010 \+     p = &b;$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+p points to a or b. Before, the last target was assumed without a check
+(p == &b ? ... : a), so the proof held whatever p was and neither assignment
+to p was needed.

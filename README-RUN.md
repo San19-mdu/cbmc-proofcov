@@ -154,7 +154,7 @@ Core: line5.0 line10.0 phi.if.9.main::1::b!0@1#4 line15.0 phi.if.14.main::1::r!0
 File dilemma.c:
 001   #include <assert.h>
 002
-003   int main(void)
+003 + int main(void)
 004   {
 005 +   int a = 1;
 006     int b;
@@ -173,8 +173,8 @@ File dilemma.c:
 019 +   assert(r == 1);
 020     return 0;
 021   }
-Covered lines: dilemma.c:5 dilemma.c:9 dilemma.c:10 dilemma.c:14 dilemma.c:15 dilemma.c:19
-Line coverage: 6/8 (75.00%)
+Covered lines: dilemma.c:3 dilemma.c:5 dilemma.c:9 dilemma.c:10 dilemma.c:14 dilemma.c:15 dilemma.c:19
+Line coverage: 7/9 (77.78%)
 ```
 
 Done. The rest of this file explains the output and the options.
@@ -184,7 +184,7 @@ Done. The rest of this file explains the output and the options.
 | Mark | Meaning |
 |---|---|
 | `+` | covered: the proof needs this line |
-| `-` | a statement the proof does **not** need |
+| `-` | a statement (or function header) the proof does **not** need |
 | (blank) | declaration, brace, comment: not counted |
 
 - **`Test pass: the assertions hold`**: the proof succeeded; the coverage follows.
@@ -198,8 +198,13 @@ Done. The rest of this file explains the output and the options.
   ```console
   pcbmc dilemma.c --proof-coverage --proof-coverage-cores --verbosity 4
   ```
-  The second proof (lines 14, 15, 17, 19) does not need `a` or `b` at all: `r` is 1
+  The second proof (lines 3, 14, 15, 17, 19) does not need `a` or `b` at all: `r` is 1
   whichever way the second `if` goes.
+
+- **Calls and function headers:** a constraint inside a called function is needed
+  through the call, so the proof credits the call line and the function's header line
+  (for nested calls, every call and header on the way). A header counts as a line,
+  as in gcov; `main`'s header is covered through the assertion.
 
 The program needs at least one `assert` (or `__CPROVER_assert`): proof coverage
 answers "which lines does the proof of the assertions need?".
@@ -214,8 +219,11 @@ answers "which lines does the proof of the assertions need?".
 | `--proof-coverage-cores` | enumerate **all** minimal proofs (MARCO); one report per proof |
 | `--proof-coverage-max-cores N` | stop after N proofs (implies `-cores`) |
 | `--proof-coverage-trace` | tag each proof as trace (it only uses what the run executed) or non-trace |
+| `--proof-coverage-max-targets N` | keep a pointer in the formula (`p == &target`) only when it has at most N possible targets; `0` turns this off (default: always). Use `0` when proof coverage runs out of memory or time on pointer-heavy code |
+| `--proof-coverage-keep-library-calls` | do not rewrite `memcpy`/`memmove`/`memset` into assignments (by default they are, on the call's line, so the call can be credited) |
+| `--memory-restrict` | also prove that every allocation is freed, freed once, and not used after free (CBMC's leak, double-free and use-after-free checks become proof obligations); `free`/`malloc` calls can then be needed. Use with `--no-standard-checks` |
 | `--proof-coverage-track-undef` | let a phi be bypassed when its inputs are undefined (as `--track-undef` in proofcov.py) |
-| `--proof-coverage-mcdc decision\|result` | condition independence (MC/DC) of the decisions evaluated by the test |
+| `--proof-coverage-mcdc decision\|result` | condition independence (MC/DC) of the decisions evaluated by the test (concrete inputs only): `decision` = masking MC/DC as gcc 14 counts it, `result` = does the condition matter for the assertion. Combine tests with `python3 scripts/proof_coverage_mcdc_merge.py out1.txt out2.txt …`. A condition shown as "masked (by the loop bound?)" would run a loop past `--unwind`; raise the bound |
 | `--proof-coverage-experiment` | print only `COVERED: <lines>` per proof (format of proofcov.py `--experiment`) |
 | `--proof-coverage-verify` | re-check that every reported proof is minimal (debugging) |
 
@@ -325,8 +333,10 @@ void my_symbolic_harness(void)
 
 Differences to expect:
 
-- **Line totals:** CBMC also counts initialised declarations as coverable,
-  so `Line coverage: a/b` totals differ from Python's; compare covered lines instead.
+- **Line totals:** CBMC also counts initialised declarations and function headers
+  as coverable, and credits call lines and headers (see above); Python does neither.
+  So `Line coverage: a/b` totals differ from Python's: compare covered lines instead,
+  leaving out function headers and call lines.
 - **Single proof:** the tools may return different, equally valid minimal proofs.
   With all proofs listed (`--enumerate-cores` / `--proof-coverage-cores`) they agree
   on the programs both can run.

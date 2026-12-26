@@ -1,0 +1,13 @@
+CORE
+main.c
+--no-standard-checks --proof-coverage --proof-coverage-annotate
+^Test pass: the assertions hold$
+^006 \+   return s;$
+^012 \+   char \*r = first\(buf\);$
+^EXIT=0$
+^SIGNAL=0$
+--
+^006 -   return s;$
+--
+The returned pointer is only used as an address (*r). It is needed: without
+the explicit pointer comparison return s; was reported as not needed.

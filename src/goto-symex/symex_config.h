@@ -61,6 +61,13 @@ struct symex_configt final
   ///   Used in goto_symext::dereference_rec
   bool cache_dereferences;
 
+  /// \brief For proof coverage: a dereference of a pointer with at most this
+  ///   many targets compares the pointer with each of them, with an
+  ///   unconstrained object as the last case, also for a single target, so
+  ///   that the assignments that set up a pointer become part of the proof.
+  ///   0: off (the default outside proof coverage).
+  std::size_t explicit_dereference;
+
   /// \brief Construct a symex_configt using options specified in an
   /// \ref optionst
   explicit symex_configt(const optionst &options);

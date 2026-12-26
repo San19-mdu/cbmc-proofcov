@@ -1,0 +1,10 @@
+CORE
+main.c
+--no-standard-checks --unwind 20 --proof-coverage --proof-coverage-annotate
+^Test pass: the assertions hold$
+^006 \+   memcpy\(dst, src, n \* sizeof\(int\)\);$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+A size known only at run time: the call becomes a byte loop on line 6.

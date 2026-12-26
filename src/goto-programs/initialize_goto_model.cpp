@@ -22,6 +22,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <goto-programs/rebuild_goto_start_function.h>
 
 #include <ansi-c/goto-conversion/goto_convert_functions.h>
+#include <ansi-c/goto-conversion/proof_coverage_mcdc_instrument.h>
 #include <langapi/language.h>
 #include <langapi/language_file.h>
 #include <langapi/mode.h>
@@ -215,6 +216,16 @@ goto_modelt initialize_goto_model(
   if(language_files.final(goto_model.symbol_table))
   {
     throw invalid_input_exceptiont("FINAL STAGE CONVERSION ERROR");
+  }
+
+  // proof-based MC/DC: conditions and decisions as variables of their own,
+  // before goto conversion fixes C's evaluation order
+  if(!options.get_option("proof-coverage-mcdc").empty())
+  {
+    const std::size_t decisions =
+      proof_coverage_mcdc_instrument(goto_model.symbol_table);
+    msg.status() << "MC/DC: " << decisions << " decision(s) instrumented"
+                 << messaget::eom;
   }
 
   msg.status() << "Generating GOTO Program" << messaget::eom;

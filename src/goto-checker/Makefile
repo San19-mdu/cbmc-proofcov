@@ -14,6 +14,7 @@ SRC = bmc_util.cpp \
       proof_coverage_mcdc.cpp \
       proof_coverage_mus.cpp \
       proof_coverage_report.cpp \
+      proof_coverage_rewrite.cpp \
       report_util.cpp \
       single_loop_incremental_symex_checker.cpp \
       single_path_symex_checker.cpp \

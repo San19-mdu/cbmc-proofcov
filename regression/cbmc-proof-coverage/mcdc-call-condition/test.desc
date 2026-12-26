@@ -1,0 +1,13 @@
+CORE
+main.c
+--proof-coverage --proof-coverage-mcdc decision
+^main.c:5#1  day < 1 \|\| day > days\(m\)$
+^  evaluation 1: decision true; day < 1 = false masked; day > days\(m\) = true independent$
+^EXIT=0$
+^SIGNAL=0$
+--
+^main.c:5#2
+--
+A condition that calls a function stays part of its decision: the front end
+would split `day < 1 || day > days(m)` into two branches, but the conditions
+are recorded before goto conversion, so it is one decision with two conditions.

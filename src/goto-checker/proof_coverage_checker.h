@@ -29,7 +29,8 @@ Author: proofcov
   "(proof-coverage)(proof-coverage-cores)(proof-coverage-max-cores):"          \
   "(proof-coverage-branch)(proof-coverage-track-undef)"                        \
   "(proof-coverage-experiment)(proof-coverage-annotate)(proof-coverage-verify)" \
-  "(proof-coverage-mcdc):(proof-coverage-trace)"
+  "(proof-coverage-mcdc):(proof-coverage-trace)(memory-restrict)"         \
+  "(proof-coverage-max-targets):(proof-coverage-keep-library-calls)"
 
 #define HELP_PROOF_COVERAGE                                                    \
   " {y--proof-coverage} \t report the lines needed to prove the assertions\n"  \
@@ -48,7 +49,13 @@ Author: proofcov
   "what the run executed) or non-trace\n"                                    \
   " {y--proof-coverage-mcdc} {umode} \t condition independence (MC/DC) of the " \
   "decisions evaluated by the test; {umode} is decision (masking MC/DC) or "    \
-  "result (influence on the assertion)\n"
+  "result (influence on the assertion)\n"                                       \
+  " {y--proof-coverage-max-targets} {un} \t keep pointers with at most {un} "  \
+  "targets in the formula (p == &target); 0 = never\n"                         \
+  " {y--proof-coverage-keep-library-calls} \t do not rewrite memcpy, memmove "  \
+  "and memset into assignments\n"                                              \
+  " {y--memory-restrict} \t also prove that every allocation is freed once "   \
+  "and not used after free; free/malloc calls can then be needed\n"
 
 class cmdlinet;
 class optionst;
@@ -84,6 +91,10 @@ protected:
     /// condition of a statement, the condition of a phi side
     /// (--proof-coverage-trace). Nil if unknown.
     exprt executed;
+    /// The calls that lead to the constraint and the header lines of the
+    /// functions it is inside: what the constraint is needed through.
+    /// Kept apart from `lines`, which the phi refinement relies on.
+    proof_coverage_linest call_lines;
   };
 
   std::vector<soft_constraintt> soft_constraints;
@@ -114,6 +125,10 @@ protected:
   std::map<std::pair<proof_coverage_linet, bool>, std::size_t> branch_index;
 
   std::size_t selector_counter = 0;
+
+  /// Under --memory-restrict: whether the property is one of CBMC's leak,
+  /// double-free / non-heap free or use-after-free checks
+  bool is_memory_property(const source_locationt &source_location) const;
 
   /// Ignores all assertions that are not user assertions.
   /// \return the number of remaining assertions
@@ -194,18 +209,23 @@ protected:
     decision_proceduret &decision_procedure,
     bool add_soft_constraints = true);
 
-  /// A condition of a decision: a non-constant leaf of its Boolean
-  /// expression, replaced by `symbol`, which `definition` sets to the leaf
+  /// A condition of one evaluation of a decision: the assignment of its
+  /// variable (see proof_coverage_mcdc_instrument.h), switched off to free
+  /// the condition
   struct mcdc_conditiont
   {
-    symbol_exprt symbol;
+    /// whether C evaluated the condition in this evaluation (not
+    /// short-circuited); false if the evaluation has no assignment of it
+    exprt evaluated;
+    /// the condition variable (SSA) and its definition
+    exprt symbol;
     exprt definition;
     std::string text;
   };
 
   /// One evaluation of a decision: a branch condition, a Boolean
-  /// expression with && or || in an assignment or return, or the
-  /// condition of ?: (per unwinding and inlined call)
+  /// expression with && or ||, or the condition of ?: (per unwinding and
+  /// call)
   struct mcdc_evaluationt
   {
     /// file:line#n, the n-th decision on the line (stable across tests)
@@ -213,18 +233,16 @@ protected:
     std::string text;
     /// The condition under which the decision is evaluated
     exprt reached;
-    /// The decision over the condition symbols
+    /// The decision's outcome (its variable, SSA)
     exprt decision;
     std::vector<mcdc_conditiont> conditions;
   };
 
-  /// Replaces the conditions of the decisions in \p steps by symbols and
-  /// records the evaluations (--proof-coverage-mcdc)
+  /// Collects the evaluations of the instrumented decisions in \p steps
+  /// and switches the definitions of their conditions off in \p steps
+  /// (they are added as switchable constraints) (--proof-coverage-mcdc)
   std::vector<mcdc_evaluationt>
   collect_mcdc(symex_target_equationt::SSA_stepst &steps);
-
-  /// Number of decisions an instruction contains (see mcdc_evaluationt)
-  std::size_t decisions_in(const goto_programt::instructiont &) const;
 
   /// For each soft constraint, whether the run executes what it stands for
   /// (--proof-coverage-trace); nothing if the test has more than one run

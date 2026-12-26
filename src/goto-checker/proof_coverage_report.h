@@ -62,7 +62,8 @@ struct proof_coverage_programt
 {
   /// All lines that can be covered (the denominator of line coverage)
   proof_coverage_linest coverable_lines;
-  /// The lines of the checked assertions, which every proof uses
+  /// The lines every proof uses: the checked assertions, and the calls and
+  /// function headers that lead to them
   proof_coverage_linest assertion_lines;
   /// The branches that contain at least one statement
   std::vector<proof_coverage_brancht> branches;

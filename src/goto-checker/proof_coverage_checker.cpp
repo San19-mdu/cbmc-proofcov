@@ -15,8 +15,10 @@ Author: proofcov
 #include <util/exception_utils.h>
 #include <util/exit_codes.h>
 #include <util/find_symbols.h>
+#include <util/namespace.h>
 #include <util/options.h>
 #include <util/std_expr.h>
+#include <util/symbol.h>
 #include <util/ui_message.h>
 
 #include <goto-symex/build_goto_trace.h>
@@ -31,7 +33,76 @@ Author: proofcov
 #include <sstream>
 #include <limits>
 #include <numeric>
+#include <functional>
+#include <optional>
 #include <set>
+#include <utility>
+
+/// The user functions a step of the equation is inside, as the lines that
+/// lead to it: the line of each call on the way (in user code) and the
+/// header line of each called user function. Fed the SSA steps in order.
+class proof_coverage_call_stackt
+{
+public:
+  explicit proof_coverage_call_stackt(const namespacet &ns) : ns(ns)
+  {
+  }
+
+  void update(const SSA_stept &step)
+  {
+    if(step.is_function_call())
+    {
+      proof_coverage_linest frame;
+      const auto call =
+        proof_coverage_user_line(step.source.pc->source_location());
+      if(call.has_value())
+        frame.insert(*call);
+      const symbolt *function;
+      if(!ns.lookup(step.called_function, function))
+      {
+        const auto header = proof_coverage_user_line(function->location);
+        if(header.has_value())
+          frame.insert(*header);
+      }
+      frames.push_back(std::move(frame));
+      calls.emplace_back(step.called_function, call);
+      recompute();
+    }
+    else if(step.is_function_return() && !frames.empty())
+    {
+      frames.pop_back();
+      calls.pop_back();
+      recompute();
+    }
+  }
+
+  /// The innermost active call: callee and the (user) line of the call
+  std::optional<std::pair<irep_idt, std::optional<proof_coverage_linet>>>
+  innermost_call() const
+  {
+    if(calls.empty())
+      return {};
+    return calls.back();
+  }
+
+  const proof_coverage_linest &lines() const
+  {
+    return current;
+  }
+
+private:
+  const namespacet &ns;
+  std::vector<proof_coverage_linest> frames;
+  std::vector<std::pair<irep_idt, std::optional<proof_coverage_linet>>> calls;
+  proof_coverage_linest current;
+
+  void recompute()
+  {
+    current.clear();
+    for(const auto &frame : frames)
+      current.insert(frame.begin(), frame.end());
+  }
+};
 
 void parse_proof_coverage_options(const cmdlinet &cmdline, optionst &options)
 {
@@ -46,9 +117,19 @@ void parse_proof_coverage_options(const cmdlinet &cmdline, optionst &options)
        "proof-coverage-track-undef",
        "proof-coverage-experiment",
        "proof-coverage-annotate",
-       "proof-coverage-verify"})
+       "proof-coverage-verify",
+       "proof-coverage-keep-library-calls"})
   {
     options.set_option(flag, cmdline.isset(flag));
+  }
+
+  // --memory-restrict: CBMC's leak, double-free and use-after-free checks
+  // become proof obligations next to the user assertions
+  if(cmdline.isset("memory-restrict"))
+  {
+    options.set_option("memory-restrict", true);
+    options.set_option("memory-leak-check", true);
+    options.set_option("pointer-check", true);
   }
 
   if(cmdline.isset("proof-coverage-mcdc"))
@@ -60,6 +141,13 @@ void parse_proof_coverage_options(const cmdlinet &cmdline, optionst &options)
         "must be decision or result", "--proof-coverage-mcdc");
     }
     options.set_option("proof-coverage-mcdc", mode);
+  }
+
+  if(cmdline.isset("proof-coverage-max-targets"))
+  {
+    options.set_option(
+      "proof-coverage-max-targets",
+      cmdline.get_value("proof-coverage-max-targets"));
   }
 
   if(cmdline.isset("proof-coverage-max-cores"))
@@ -77,6 +165,17 @@ void parse_proof_coverage_options(const cmdlinet &cmdline, optionst &options)
 
   // The SAT preprocessor may eliminate the activation literals.
   options.set_option("sat-preprocessor", false);
+
+  // Field sensitivity splits small arrays into one variable per element
+  // and copies known element values into the reads, so an initialiser such
+  // as int a[3] = {4, 5, 6}; would never be needed. Keep arrays whole unless
+  // the user chose a size.
+  if(
+    !cmdline.isset("max-field-sensitivity-array-size") &&
+    !cmdline.isset("no-array-field-sensitivity"))
+  {
+    options.set_option("max-field-sensitivity-array-size", 0);
+  }
 }
 
 proof_coverage_checkert::proof_coverage_checkert(
@@ -103,6 +202,10 @@ int proof_coverage_checkert::run()
 
   log.status() << "Proof coverage: " << soft_constraints.size()
                << " soft constraints" << messaget::eom;
+  log.debug() << "Proof coverage soft constraints:";
+  for(const auto &soft : soft_constraints)
+    log.debug() << " " << soft.name;
+  log.debug() << messaget::eom;
 
   // The steps before conversion, for the values of the run (see to_core).
   // Only needed when a not-taken phi side mentions several branch
@@ -194,6 +297,7 @@ int proof_coverage_checkert::run()
     {
       const auto &soft = soft_constraints[i];
       core.constraint_names.push_back(soft.name);
+      core.lines.insert(soft.call_lines.begin(), soft.call_lines.end());
 
       // A phi side the run took is credited to the branch conditions that
       // decide its condition in the run, not to every condition the phi
@@ -352,11 +456,37 @@ int proof_coverage_checkert::report_failure(
   return CPROVER_EXIT_VERIFICATION_UNSAFE;
 }
 
+/// Library functions whose own steps are credited to the line that calls
+/// them under --memory-restrict (their bookkeeping is what the checks read)
+static bool is_memory_function(const irep_idt &id)
+{
+  return id == "malloc" || id == "calloc" || id == "realloc" || id == "free";
+}
+
+bool proof_coverage_checkert::is_memory_property(
+  const source_locationt &source_location) const
+{
+  if(!options.get_bool_option("memory-restrict"))
+    return false;
+  const irep_idt &property_class = source_location.get_property_class();
+  const std::string comment = id2string(source_location.get_comment());
+  if(property_class == "memory-leak")
+    return true;
+  if(property_class == "pointer dereference")
+    return comment.find("deallocated dynamic object") != std::string::npos;
+  if(property_class == "precondition_instance")
+    return comment == "double free" ||
+           comment == "free argument must be dynamic object";
+  return false;
+}
+
 std::size_t proof_coverage_checkert::select_assertions()
 {
   std::size_t count = 0;
+  proof_coverage_call_stackt call_stack(ns);
   for(auto &step : equation.SSA_steps)
   {
+    call_stack.update(step);
     if(!step.is_assert() || step.ignore)
       continue;
 
@@ -364,9 +494,19 @@ std::size_t proof_coverage_checkert::select_assertions()
     // overflow, unwinding, ...) are not part of the proof obligation.
     const auto &source_location = step.source.pc->source_location();
     const auto line = proof_coverage_user_line(source_location);
+    if(is_memory_property(source_location))
+    {
+      // a generated check: an obligation, but its line is not covered just
+      // because the check sits there (the free call must earn its "+")
+      ++count;
+      continue;
+    }
     if(line.has_value() && source_location.get_property_class() == "assertion")
     {
       program.assertion_lines.insert(*line);
+      // the assertion is checked only through the calls that reach it
+      program.assertion_lines.insert(
+        call_stack.lines().begin(), call_stack.lines().end());
       ++count;
     }
     else
@@ -375,20 +515,53 @@ std::size_t proof_coverage_checkert::select_assertions()
   return count;
 }
 
+/// Whether \p instruction declares or assigns a variable of
+/// --proof-coverage-mcdc
+static bool is_mcdc_instruction(const goto_programt::instructiont &instruction)
+{
+  const exprt *variable = instruction.is_assign() ? &instruction.assign_lhs()
+                          : instruction.is_decl() ? &instruction.decl_symbol()
+                                                  : nullptr;
+  return variable != nullptr && variable->id() == ID_symbol &&
+         id2string(to_symbol_expr(*variable).get_identifier())
+             .find("$proofcov_mcdc::") != std::string::npos;
+}
+
 void proof_coverage_checkert::collect_soft_constraints()
 {
   const bool track_undef =
     options.get_bool_option("proof-coverage-track-undef");
+  const bool memory_restrict = options.get_bool_option("memory-restrict");
 
   // to name constraints lineN.0, lineN.1, ... as the Python prototype
   std::map<proof_coverage_linet, std::size_t> constraints_per_line;
+
+  // the values of the --proof-coverage-mcdc variables, over the program's
+  // variables
+  std::map<irep_idt, exprt> mcdc_values;
+  std::function<void(exprt &)> replace_symbols = [&](exprt &expr) {
+    if(expr.id() == ID_symbol)
+    {
+      const auto value = mcdc_values.find(to_symbol_expr(expr).get_identifier());
+      if(value != mcdc_values.end())
+        expr = value->second;
+      return;
+    }
+    for(auto &op : expr.operands())
+      replace_symbols(op);
+  };
+
 
   // phi sides whose executed condition still needs the path condition of
   // the merge, which the next step that is not a phi or guard carries
   std::size_t pending_phis = soft_constraints.size();
 
+  proof_coverage_call_stackt call_stack(ns);
+
   for(auto &step : equation.SSA_steps)
   {
+    call_stack.update(step);
+
     const bool merge_step =
       step.is_assignment() &&
       (step.assignment_type == symex_targett::assignment_typet::PHI ||
@@ -410,10 +583,66 @@ void proof_coverage_checkert::collect_soft_constraints()
     if(!step.is_assignment() || step.ignore)
       continue;
 
-    const auto line =
-      proof_coverage_user_line(step.source.pc->source_location());
+    // The variables of --proof-coverage-mcdc only name conditions and
+    // decisions: their assignments and merges stay hard, so that line
+    // coverage is the same as without them. A branch on a decision
+    // variable has no guard symbol of its own (symex uses the variable),
+    // so the decision variable takes the guard's place, with the decision
+    // written over the program's variables.
+    const std::string object = id2string(step.ssa_lhs.get_object_name());
+    if(object.find("$proofcov_mcdc::") != std::string::npos)
+    {
+      if(step.assignment_type != symex_targett::assignment_typet::PHI)
+      {
+        exprt value = step.ssa_rhs;
+        replace_symbols(value);
+        mcdc_values[step.ssa_lhs.get_identifier()] = value;
+        source_locationt location = step.source.pc->source_location();
+        location.remove(ID_hide);
+        const auto decision_line = proof_coverage_user_line(location);
+        if(
+          object.find("$proofcov_mcdc::d") != std::string::npos &&
+          decision_line.has_value())
+        {
+          guards[step.ssa_lhs.get_identifier()] = guardt{
+            *decision_line,
+            typecast_exprt::conditional_cast(value, bool_typet()),
+            guards.size()};
+        }
+      }
+      continue;
+    }
+
+    auto line = proof_coverage_user_line(step.source.pc->source_location());
+    if(
+      !line.has_value() &&
+      step.assignment_type == symex_targett::assignment_typet::PHI &&
+      is_mcdc_instruction(*step.source.pc))
+    {
+      // a merge placed at a (hidden) --proof-coverage-mcdc assignment, the
+      // first instruction of the next statement: it has that statement's
+      // line, as without the assignment
+      source_locationt location = step.source.pc->source_location();
+      location.remove(ID_hide);
+      line = proof_coverage_user_line(location);
+    }
+    if(!line.has_value() && memory_restrict)
+    {
+      // a step of malloc/free itself: it stands for the call, so it is
+      // credited to the user line of that call
+      const auto call = call_stack.innermost_call();
+      if(
+        call.has_value() && call->second.has_value() &&
+        is_memory_function(call->first) &&
+        step.source.function_id == call->first)
+      {
+        line = call->second;
+      }
+    }
     if(!line.has_value())
       continue;
+
+    const std::size_t first_new = soft_constraints.size();
 
     switch(step.assignment_type)
     {
@@ -452,6 +681,11 @@ void proof_coverage_checkert::collect_soft_constraints()
       // parameter passing and internal bookkeeping stay hard
       continue;
     }
+
+    // A constraint inside a called function is needed through the call:
+    // credit the calls that lead to it and the functions' headers.
+    for(std::size_t i = first_new; i < soft_constraints.size(); ++i)
+      soft_constraints[i].call_lines = call_stack.lines();
 
     // Encoded by us rather than by the equation. Not `ignore`d, as that
     // would drop the step's guard and hide it from error traces.
@@ -928,6 +1162,15 @@ void proof_coverage_checkert::collect_coverable_lines()
     if(id2string(function.first).rfind("__CPROVER", 0) == 0)
       continue;
 
+    // the header of a user function, credited when the function is needed
+    const symbolt *symbol;
+    if(function.second.body_available() && !ns.lookup(function.first, symbol))
+    {
+      const auto header = proof_coverage_user_line(symbol->location);
+      if(header.has_value())
+        program.coverable_lines.insert(*header);
+    }
+
     for(const auto &instruction : function.second.body.instructions)
     {
       const auto line =
@@ -935,8 +1178,11 @@ void proof_coverage_checkert::collect_coverable_lines()
       if(!line.has_value())
         continue;
 
+      // return expr; is a statement like an assignment (its value is
+      // passed by a soft constraint on that line)
       const bool is_statement =
         instruction.is_assign() || instruction.is_function_call() ||
+        instruction.is_set_return_value() ||
         (instruction.is_goto() && !instruction.condition().is_true()) ||
         (instruction.is_assert() &&
          instruction.source_location().get_property_class() == "assertion");

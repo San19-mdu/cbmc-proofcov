@@ -1,0 +1,14 @@
+CORE
+main.c
+--proof-coverage --proof-coverage-mcdc decision
+^main.c:5#1  a && b$
+^  evaluation 1: decision false; a = true masked; b = false independent$
+^main.c:6#1  \(x \? a : b\) && c$
+^main.c:6#2  x$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+A Boolean argument (g(a && b)) is a decision, and so is a ?: inside a branch
+condition: its condition x is a decision of its own (6#2), its value a
+condition of the outer decision (6#1).

@@ -1,8 +1,8 @@
 CORE
 main.c
 --proof-coverage --proof-coverage-cores
-^Covered lines: main.c:14 main.c:15 main.c:17 main.c:20$
-^Covered lines: main.c:6 main.c:8 main.c:9 main.c:14 main.c:15 main.c:20$
+^Covered lines: main.c:2 main.c:14 main.c:15 main.c:17 main.c:20$
+^Covered lines: main.c:2 main.c:6 main.c:8 main.c:9 main.c:14 main.c:15 main.c:20$
 ^Proof cores found: 2$
 ^EXIT=0$
 ^SIGNAL=0$

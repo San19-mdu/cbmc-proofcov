@@ -1,0 +1,14 @@
+CORE
+main.c
+--proof-coverage --proof-coverage-annotate
+^Test pass: the assertions hold$
+^005 \+   int a\[3\] = \{4, 5, 6\};$
+^007 \+   b\[1\] = 9;$
+^EXIT=0$
+^SIGNAL=0$
+--
+^005 -   int a
+--
+Proof coverage turns off array field sensitivity by default. With it, the
+known values 4, 5, 6 were copied into the read a[i] and the initialiser on
+line 5 was reported as not needed.

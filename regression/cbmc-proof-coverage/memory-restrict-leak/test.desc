@@ -1,0 +1,9 @@
+CORE
+main.c
+--function test --no-standard-checks --memory-restrict --proof-coverage
+^Test fail: an assertion can be violated$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+The allocation is never freed: the leak check fails, so there is no proof.

@@ -1,0 +1,15 @@
+CORE
+main.c
+--no-standard-checks --proof-coverage --proof-coverage-annotate
+^Test pass: the assertions hold$
+^009 \+   struct node \*p = &a;$
+^010 \+   a\.next = &b;$
+^012 \+   p = p->next;$
+^EXIT=0$
+^SIGNAL=0$
+--
+^010 -   a\.next
+--
+Proof coverage compares a pointer with each of its targets (p == &b ? b.v :
+unknown object) instead of resolving *p to its single target. The pointer then
+stays in the formula, so the stores that set it up (lines 9, 10, 12) are needed.

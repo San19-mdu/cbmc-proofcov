@@ -1,0 +1,11 @@
+CORE
+main.c
+--proof-coverage --proof-coverage-mcdc decision
+^main.c:5#1  s.a > 0 && s.b > 0$
+^  evaluation 1: decision true; s.a > 0 = true independent; s.b > 0 = true independent$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Conditions on struct members are found (they were skipped when decisions
+were matched by shape in CBMC's formula).

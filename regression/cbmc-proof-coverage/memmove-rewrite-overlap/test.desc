@@ -1,0 +1,11 @@
+CORE
+main.c
+--no-standard-checks --unwind 20 --proof-coverage --proof-coverage-annotate
+^Test pass: the assertions hold$
+^007 \+   memmove\(&a\[1\], &a\[0\], 3 \* sizeof\(int\)\);$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Overlapping regions with the destination after the source: memmove copies
+from the back, so the moved values are 1, 2, 3.

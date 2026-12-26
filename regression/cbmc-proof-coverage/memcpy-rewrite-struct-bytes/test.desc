@@ -1,0 +1,10 @@
+CORE
+main.c
+--no-standard-checks --unwind 20 --proof-coverage --proof-coverage-annotate
+^Test pass: the assertions hold$
+^012 \+   memcpy\(&q, buf, sizeof\(q\)\);$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Different types (struct and unsigned char buffer): copied byte by byte.

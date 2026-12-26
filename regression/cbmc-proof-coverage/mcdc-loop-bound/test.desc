@@ -1,0 +1,13 @@
+CORE
+main.c
+--proof-coverage --proof-coverage-mcdc result --unwind 33
+^  evaluation 33: decision false; x = false masked \(by the loop bound\?\)$
+^MCDC: result main.c:4#1 c0 value=0 outcome=0 masked-bound x$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+At the exact bound, flipping the exit condition would run the loop past
+--unwind, where symex stopped: the bound, not the program, may mask it, so
+the condition is marked (with a larger bound it is still masked here: one more
+iteration adds x & 1 == 0).

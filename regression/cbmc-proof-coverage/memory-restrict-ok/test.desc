@@ -1,0 +1,13 @@
+CORE
+main.c
+--function test --no-standard-checks --memory-restrict --proof-coverage --proof-coverage-annotate
+^Test pass: the assertions hold$
+^008 \+   free\(p\);$
+^EXIT=0$
+^SIGNAL=0$
+--
+^008 -   free\(p\);$
+--
+With --memory-restrict the leak check is an obligation: without free(p) the
+allocation stays live at the end of the test, so the proof needs line 8. Without
+the flag free(p) is not needed (no user assertion reads it).

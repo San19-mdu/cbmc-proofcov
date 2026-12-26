@@ -1,0 +1,13 @@
+CORE
+main.c
+--proof-coverage --proof-coverage-mcdc decision
+^main.c:5#1  p && f\(q \|\| r\)$
+^  evaluation 1: decision false; p = false independent; f\(q \|\| r\) not evaluated$
+^EXIT=0$
+^SIGNAL=0$
+--
+^main.c:5#2
+--
+q || r is inside the operand that C skips (p is false), so it is never
+evaluated and not reported. In decision mode the skipped condition is a
+don't-care, as in gcc's masking MC/DC, so p = false is independent.

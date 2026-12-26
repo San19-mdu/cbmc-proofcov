@@ -1,0 +1,22 @@
+CORE
+main.c
+--proof-coverage --proof-coverage-annotate
+^Core: line5.0 line11.0 line21.0 line21.1 line29.0$
+^Covered lines: main.c:3 main.c:5 main.c:9 main.c:11 main.c:19 main.c:21 main.c:24 main.c:28 main.c:29 main.c:30$
+^Line coverage: 10/14 \(71.43%\)$
+^016 -   return x \* 2;$
+^014 - int unused\(int x\)$
+^EXIT=0$
+^SIGNAL=0$
+--
+main.c:6
+main.c:14
+--
+A call is credited when the proof needs a constraint inside the called
+function, together with the header of that function. divmod (line 28) has no
+return value; it is needed through *q = a / b on line 5, which credits the call
+on line 28 and the header on line 3. add3 is reached only through helper, so
+its constraint on line 11 credits both calls (21 and 29) and both headers
+(9 and 19). main's header (24) is credited through the assertion. The header
+of unused (14) is a coverable line that no proof needs; *r on line 6 is not
+needed either.

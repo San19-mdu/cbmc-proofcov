@@ -1,7 +1,7 @@
 CORE
 main.c
 --proof-coverage --unwind 4
-^Covered lines: main.c:6 main.c:9 main.c:14 main.c:15$
+^Covered lines: main.c:3 main.c:6 main.c:9 main.c:12 main.c:14 main.c:15$
 ^EXIT=0$
 ^SIGNAL=0$
 --

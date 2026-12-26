@@ -42,6 +42,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <goto-checker/cover_goals_verifier_with_trace_storage.h>
 #include <goto-checker/multi_path_symex_checker.h>
 #include <goto-checker/multi_path_symex_only_checker.h>
+#include <goto-checker/proof_coverage_rewrite.h>
 #include <goto-checker/properties.h>
 #include <goto-checker/single_loop_incremental_symex_checker.h>
 #include <goto-checker/single_path_symex_checker.h>
@@ -904,6 +905,15 @@ bool cbmc_parse_optionst::process_goto_program(
   // Remove inline assembler; this needs to happen before
   // adding the library.
   remove_asm(goto_model, log.get_message_handler());
+
+  // proof coverage: memcpy/memmove/memset in user code become assignments
+  // on the call's line (before the library would add their models)
+  if(
+    options.get_bool_option("proof-coverage") &&
+    !options.get_bool_option("proof-coverage-keep-library-calls"))
+  {
+    proof_coverage_rewrite_memory_calls(goto_model, log.get_message_handler());
+  }
 
   // add the library
   log.status() << "Adding CPROVER library (" << config.ansi_c.arch << ")"

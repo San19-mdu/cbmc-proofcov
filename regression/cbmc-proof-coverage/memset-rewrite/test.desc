@@ -1,0 +1,10 @@
+CORE
+main.c
+--no-standard-checks --unwind 20 --proof-coverage --proof-coverage-annotate
+^Test pass: the assertions hold$
+^007 \+   memset\(a, 0, sizeof\(a\)\);$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+memset(a, 0, n) becomes a[k] = 0; the overwritten initialiser is not needed.

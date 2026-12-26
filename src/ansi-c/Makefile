@@ -43,6 +43,7 @@ SRC = allocate_objects.cpp \
       goto-conversion/goto_convert_exceptions.cpp \
       goto-conversion/goto_clean_expr.cpp \
       goto-conversion/goto_convert_functions.cpp \
+      goto-conversion/proof_coverage_mcdc_instrument.cpp \
       goto-conversion/goto_convert_function_call.cpp \
       goto-conversion/goto_convert_side_effect.cpp \
       goto-conversion/link_to_library.cpp \

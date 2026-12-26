@@ -1,0 +1,12 @@
+CORE
+main.c
+--no-standard-checks --unwind 20 --proof-coverage --proof-coverage-annotate
+^Test pass: the assertions hold$
+^008 \+   memcpy\(dst, src, sizeof\(src\)\);$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+memcpy with the same element type and a constant size becomes d[k] = s[k] on
+line 8. CBMC's memcpy model loses precision without constant propagation, so
+without the rewrite there was no proof at all.

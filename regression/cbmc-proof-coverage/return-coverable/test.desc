@@ -1,0 +1,12 @@
+CORE
+main.c
+--proof-coverage --proof-coverage-annotate
+^Test pass: the assertions hold$
+^004 -   return x \* 2;$
+^EXIT=0$
+^SIGNAL=0$
+--
+^004     return x
+--
+return expr; is a coverable statement: the proof does not need f's result, so
+line 4 is marked - (before, return lines were never counted and stayed blank).

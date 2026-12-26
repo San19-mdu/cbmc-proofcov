@@ -251,8 +251,15 @@ exprt value_set_dereferencet::handle_dereference_base_case(
       })
       .collect<std::deque<valuet>>();
 
+  // With explicit targets the failure value is the default case, so every
+  // real target is guarded by a comparison with the pointer. Only for types
+  // of a fixed size: byte-level updates of an object of unknown size (e.g.
+  // inside the memcpy model) cannot be lowered.
+  const bool explicit_here = explicit_targets != 0 &&
+                             retained_values.size() <= explicit_targets &&
+                             pointer_offset_bits(type, ns).has_value();
   const bool may_fail =
-    values.empty() ||
+    explicit_here || values.empty() ||
     std::any_of(values.begin(), values.end(), [](const valuet &value) {
       return value.value.is_nil();
     });

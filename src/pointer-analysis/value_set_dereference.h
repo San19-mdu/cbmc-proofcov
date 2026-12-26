@@ -28,6 +28,10 @@ public:
   ///   objects a given pointer may point to.
   /// \param _language_mode: Mode for any new symbols created to represent a
   ///   dereference failure
+  /// \param _explicit_targets: If not 0, a pointer with at most this many
+  ///   targets is compared with each of them (p == &target) and falls back to
+  ///   an unconstrained object, even when it has a single target (used by
+  ///   proof coverage, so that the pointer itself stays part of the formula)
   /// \param _exclude_null_derefs: Ignore value-set entries that indicate a
   //    given dereference may follow a null pointer
   /// \param _message_handler: Message handler for displaying points-to set
@@ -37,13 +41,15 @@ public:
     dereference_callbackt &_dereference_callback,
     const irep_idt _language_mode,
     bool _exclude_null_derefs,
-    message_handlert &_message_handler)
+    message_handlert &_message_handler,
+    std::size_t _explicit_targets = 0)
     : ns(_ns),
       new_symbol_table(_new_symbol_table),
       dereference_callback(_dereference_callback),
       language_mode(_language_mode),
       exclude_null_derefs(_exclude_null_derefs),
-      message_handler(_message_handler)
+      message_handler(_message_handler),
+      explicit_targets(_explicit_targets)
   { }
 
   virtual ~value_set_dereferencet() { }
@@ -106,6 +112,9 @@ private:
   /// disregard an apparent attempt to dereference NULL
   const bool exclude_null_derefs;
   message_handlert &message_handler;
+  /// See the constructor: up to this many targets, none is assumed without
+  /// comparing the pointer (0: never)
+  const std::size_t explicit_targets;
   valuet get_failure_value(const exprt &pointer, const typet &type);
   exprt handle_dereference_base_case(
     const exprt &pointer,
